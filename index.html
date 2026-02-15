@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极简转盘 - 深色版</title>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;       /* 深背景 */
+            --card-bg: #2d2d2d;        /* 卡片背景 */
+            --text-main: #e0e0e0;      /* 主文字色 */
+            --text-dim: #a0a0a0;       /* 次要文字 */
+            --truth-accent: #5d8aa8;   /* 柔和蓝（真心话） */
+            --dare-accent: #9b87a1;    /* 柔和紫（大冒险） */
+            --border-color: #404040;   /* 边框色 */
+            --button-hover: #3d3d3d;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+            margin: 0;
+            transition: all 0.3s ease;
+        }
+
+        .container {
+            max-width: 450px;
+            width: 100%;
+            text-align: center;
+        }
+
+        /* 模式切换按钮 */
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        .btn-mode {
+            background: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-dim);
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: 0.2s;
+        }
+
+        .btn-mode.active {
+            background: var(--card-bg);
+            border-color: var(--text-main);
+            color: var(--text-main);
+        }
+
+        /* 转盘容器 */
+        .wheel-box {
+            position: relative;
+            margin: 0 auto 30px;
+            width: 280px;
+            height: 280px;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 2px solid var(--border-color);
+            transition: transform 4s cubic-bezier(0.15, 0, 0.2, 1);
+        }
+
+        .pointer {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 16px;
+            height: 20px;
+            background: var(--text-main);
+            clip-path: polygon(50% 100%, 0 0, 100% 0);
+            z-index: 10;
+        }
+
+        /* 结果展示 */
+        #result-display {
+            font-size: 16px;
+            line-height: 1.6;
+            margin: 20px 0;
+            padding: 20px;
+            min-height: 24px;
+            color: var(--text-dim);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .highlight-truth { color: var(--truth-accent); }
+        .highlight-dare { color: var(--dare-accent); }
+
+        /* 开始按钮 */
+        .btn-spin {
+            background: var(--text-main);
+            color: var(--bg-color);
+            border: none;
+            padding: 14px 40px;
+            border-radius: 30px;
+            font-weight: 600;
+            font-size: 16px;
+            cursor: pointer;
+            letter-spacing: 1px;
+            transition: opacity 0.2s;
+        }
+
+        .btn-spin:active { opacity: 0.8; }
+
+        /* 编辑区域 */
+        .settings {
+            margin-top: 50px;
+            text-align: left;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        textarea {
+            width: 100%;
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-main);
+            padding: 12px;
+            font-size: 13px;
+            resize: none;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        textarea:focus { border-color: var(--text-dim); }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="mode-selector">
+        <button class="btn-mode active" onclick="setMode('mixed', this)">混合</button>
+        <button class="btn-mode" onclick="setMode('truth', this)">真心话</button>
+        <button class="btn-mode" onclick="setMode('dare', this)">大冒险</button>
+    </div>
+
+    <div class="wheel-box">
+        <div class="pointer"></div>
+        <canvas id="wheel" width="560" height="560"></canvas>
+    </div>
+
+    <button class="btn-spin" onclick="spinWheel()">抽 取</button>
+
+    <div id="result-display">点击按钮开始</div>
+
+    <div class="settings">
+        <div class="input-group">
+            <label>真心话列表 (每行一条)</label>
+            <textarea id="truth-input" rows="3">刚才谁的眼神让你最心动？&#10;说出一个你隐藏已久的秘密。&#10;你对在座某人的第一印象。&#10;手机里最想删的照片是什么？</textarea>
+        </div>
+        <div class="input-group">
+            <label>大冒险列表 (每行一条)</label>
+            <textarea id="dare-input" rows="3">深情对视左边的人10秒。&#10;模仿微信里的一个常用表情包。&#10;展示一张你小时候最丑的照片。&#10;替右边的人喝一杯。</textarea>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('wheel');
+    const ctx = canvas.getContext('2d');
+    const resultDisplay = document.getElementById('result-display');
+    
+    let mode = 'mixed';
+    let options = [];
+    let isSpinning = false;
+    let rotation = 0;
+
+    // 绘制高清转盘
+    function draw() {
+        const truths = document.getElementById('truth-input').value.split('\n').filter(t => t.trim());
+        const dares = document.getElementById('dare-input').value.split('\n').filter(d => d.trim());
+
+        if (mode === 'truth') options = truths.map(t => ({ text: t, type: 'truth' }));
+        else if (mode === 'dare') options = dares.map(d => ({ text: d, type: 'dare' }));
+        else {
+            options = [...truths.map(t => ({ text: t, type: 'truth' })), 
+                       ...dares.map(d => ({ text: d, type: 'dare' }))];
+        }
+
+        const len = options.length;
+        const arc = (Math.PI * 2) / len;
+        ctx.clearRect(0, 0, 560, 560);
+
+        options.forEach((opt, i) => {
+            const angle = i * arc;
+            ctx.beginPath();
+            ctx.fillStyle = opt.type === 'truth' ? '#36454F' : '#3d3d3d'; // 更加深沉的区分色
+            ctx.moveTo(280, 280);
+            ctx.arc(280, 280, 275, angle, angle + arc);
+            ctx.fill();
+            
+            // 绘制极细的分隔线
+            ctx.strokeStyle = '#252525';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // 绘制文字
+            ctx.save();
+            ctx.translate(280, 280);
+            ctx.rotate(angle + arc / 2);
+            ctx.fillStyle = opt.type === 'truth' ? '#5d8aa8' : '#9b87a1';
+            ctx.font = "24px sans-serif";
+            const shortText = opt.text.substring(0, 6) + (opt.text.length > 6 ? ".." : "");
+            ctx.fillText(shortText, 110, 10);
+            ctx.restore();
+        });
+    }
+
+    function setMode(m, btn) {
+        mode = m;
+        document.querySelectorAll('.btn-mode').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        draw();
+    }
+
+    function spinWheel() {
+        if (isSpinning || options.length === 0) return;
+        isSpinning = true;
+        
+        const randomDeg = Math.floor(Math.random() * 360) + 1440; // 至少转4圈
+        rotation += randomDeg;
+        canvas.style.transform = `rotate(-${rotation}deg)`;
+
+        resultDisplay.innerText = "正在寻找命运...";
+        resultDisplay.style.color = "var(--text-dim)";
+
+        setTimeout(() => {
+            isSpinning = false;
+            const actualDeg = rotation % 360;
+            const index = Math.floor((actualDeg / 360) * options.length);
+            const res = options[index];
+            
+            const typeText = res.type === 'truth' ? '真心话' : '大冒险';
+            const typeClass = res.type === 'truth' ? 'highlight-truth' : 'highlight-dare';
+            
+            resultDisplay.innerHTML = `<span class="${typeClass}">${typeText}</span>：${res.text}`;
+        }, 4000);
+    }
+
+    // 实时更新
+    document.getElementById('truth-input').oninput = draw;
+    document.getElementById('dare-input').oninput = draw;
+    draw();
+</script>
+
+</body>
+</html>
